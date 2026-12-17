@@ -27,7 +27,7 @@ from GBUtils import crea_archivio_release
 # La barra finale dice a crea_archivio_release che diari e' una cartella e non
 # un file: ci nascono i diari di sessione al primo avvio dell'eseguibile, anche
 # durante la prova che precede il rilascio, e non devono finire nel pacchetto.
-FUORI = ["scriba_settings.json", "diari/"]
+FUORI = ["scriba_settings.json", "scriba_menu.json", "diari/"]
 
 
 def main():

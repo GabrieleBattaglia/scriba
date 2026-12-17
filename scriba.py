@@ -1,5 +1,5 @@
 # Scriba, orchestratore di backup basato su Robocopy.
-# Autori: Gabriele Battaglia (IZ4APU) & ClaudIA (Claude Opus 5, modalità auto).
+# Autori: Gabriele Battaglia (IZ4APU) & ClaudIA (Claude Opus 5.5, modalità auto).
 # Data concepimento mercoledì 21 novembre 2025.
 
 import contextlib
@@ -40,8 +40,8 @@ except ImportError:  # fuori da Windows non c'è, e lo stato a richiesta si speg
 
 # --- CONFIGURAZIONE E COSTANTI ---
 APP_NAME = "Scriba"
-APP_VERSION = "3.0.4"
-RELEASE_DATE = "2026-09-24"
+APP_VERSION = "3.1.0"
+RELEASE_DATE = "2026-12-17"
 VERSIONE_SCHEMA = 1
 NOME_MANUALE = "Manuale_Scriba.txt"
 API_RELEASE = "https://api.github.com/repos/GabrieleBattaglia/scriba/releases/latest"
@@ -486,6 +486,73 @@ def salva_impostazioni(data: dict | None) -> bool:
         print(f"Salvataggio non riuscito: {e}")
         return False
     return True
+
+
+# --- ORDINE D'USO DEI MENU ---
+# Dalla 3.1.0 (issue 5, GBUtils#76) il menu principale e quello di modifica
+# di un preset sono in ordine d'uso. I contatori stanno in un file a parte e
+# non in scriba_settings.json, che molte funzioni rileggono e riscrivono per
+# conto loro: una copia letta prima di una scelta lo riscriverebbe con i
+# contatori vecchi.
+FILE_MENU = os.path.join(cartella_programma(), "scriba_menu.json")
+# Il punto, che esce o torna indietro, non conta: senza punteggio sta sotto
+# le voci usate (Gabriele, 17 dicembre 2026, come in Orologic).
+VOCI_SENZA_CONTEGGIO = (".",)
+_frequenze = {"dati": None, "salvato": None}
+
+
+def _testo_frequenze(dati: dict) -> str:
+    return json.dumps(dati, ensure_ascii=False, sort_keys=True)
+
+
+def frequenze(nome: str) -> dict:
+    """I contatori del menu nome, da passare a ordered di menu, che li
+    aggiorna sul posto. Un file che manca o non si legge vale come vuoto:
+    l'ordine d'uso riparte da capo, e il resto di Scriba non se ne accorge."""
+    if _frequenze["dati"] is None:
+        dati = {}
+        try:
+            with open(FILE_MENU, encoding="utf-8") as f:
+                letti = json.load(f)
+            if isinstance(letti, dict):
+                dati = {str(n): dict(c) for n, c in letti.items() if isinstance(c, dict)}
+        except (OSError, UnicodeDecodeError, ValueError, TypeError):
+            pass
+        _frequenze["dati"] = dati
+        _frequenze["salvato"] = _testo_frequenze(dati)
+    return _frequenze["dati"].setdefault(nome, {})
+
+
+def salva_frequenze() -> bool:
+    """Scrive i contatori se sono cambiati dall'ultimo salvataggio. Un errore
+    non ferma Scriba: i contatori restano in memoria e si riprova dopo."""
+    dati = _frequenze["dati"]
+    if dati is None:
+        return False
+    testo = _testo_frequenze(dati)
+    if testo == _frequenze["salvato"]:
+        return False
+    try:
+        with open(FILE_MENU, "w", encoding="utf-8") as f:
+            json.dump(dati, f, indent=4, ensure_ascii=False)
+    except OSError:
+        return False
+    _frequenze["salvato"] = testo
+    return True
+
+
+def scegli_in_ordine_d_uso(nome: str, d: dict, **opzioni):
+    """menu con l'ordine d'uso del menu nome. Le voci di
+    VOCI_SENZA_CONTEGGIO non contano: i contatori tornano come prima, e la
+    scelta non fa invecchiare le altre voci."""
+    contatori = frequenze(nome)
+    prima = dict(contatori)
+    scelta = menu(d, ordered=contatori, **opzioni)
+    if scelta in VOCI_SENZA_CONTEGGIO:
+        contatori.clear()
+        contatori.update(prima)
+    salva_frequenze()
+    return scelta
 
 
 def percorso_lungo(percorso_scelto: str) -> str:
@@ -1969,7 +2036,7 @@ def modifica_preset() -> None:
 
     while True:
         print(f"\nModifica di {preset['titolo']}")
-        voce = menu(MENU_MODIFICA, show=True, keyslist=True, p="Cosa vuoi fare? ")
+        voce = scegli_in_ordine_d_uso("modifica", MENU_MODIFICA, show=True, keyslist=True, p="Cosa vuoi fare? ")
         if voce is None or voce == ".":
             return
 
@@ -2208,7 +2275,7 @@ def main():
             return
         mostra_scadenze()
         while True:
-            voce = menu(MENU_PRINCIPALE, show=True, keyslist=True, p=f"\n{APP_NAME}, cosa faccio? ")
+            voce = scegli_in_ordine_d_uso("principale", MENU_PRINCIPALE, show=True, keyslist=True, p=f"\n{APP_NAME}, cosa faccio? ")
             if voce is None or voce == ".":
                 # All'uscita voluta, una volta su cinque, l'invito a offrire
                 # un caffe', come negli altri programmi del parco: non dopo

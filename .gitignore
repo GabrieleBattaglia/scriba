@@ -7,5 +7,6 @@ dist/
 *.bak
 scriba_settings.json
 scriba_settings.json.bak
+scriba_menu.json
 diari/
 *.tmp
